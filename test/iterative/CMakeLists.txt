@@ -50,6 +50,25 @@ if(UNIX)
     target_link_libraries(test_savgol_stream PRIVATE m)
 endif()
 
+# Tests of the headers written by savgol_export, one odd and one even derivative
+set(EXPORT_TEST_HEADERS)
+foreach(_deriv 1 2)
+    set(_header ${CMAKE_CURRENT_BINARY_DIR}/savgol_test_d${_deriv}.h)
+    add_custom_command(
+        OUTPUT ${_header}
+        COMMAND savgol_export -n 5 -m 3 -d ${_deriv} -p D${_deriv} -o ${_header}
+        DEPENDS savgol_export
+        COMMENT "Generating savgol_test_d${_deriv}.h"
+        VERBATIM
+    )
+    list(APPEND EXPORT_TEST_HEADERS ${_header})
+endforeach()
+add_executable(test_savgol_export test_savgol_export.c ${EXPORT_TEST_HEADERS})
+target_include_directories(test_savgol_export PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+if(UNIX)
+    target_link_libraries(test_savgol_export PRIVATE m)
+endif()
+
 # Benchmark / demo application
 add_executable(test_savgol_main test_savgol_main.c)
 target_include_directories(test_savgol_main PRIVATE ${INCLUDE_DIR})
@@ -72,5 +91,6 @@ endif()
 
 add_test(NAME SavgolCoreTests COMMAND test_savgol)
 add_test(NAME SavgolStreamTests COMMAND test_savgol_stream)
+add_test(NAME SavgolExportTests COMMAND test_savgol_export)
 add_test(NAME SavgolBenchmark COMMAND test_savgol_main)
 add_test(NAME Savgol2DTests COMMAND test_savgol2d)

@@ -220,7 +220,12 @@ static int generate_header(FILE *out, const SavgolFilter *filter, const ExportOp
     fprintf(out, " * edge_index 0: for first and last sample\n");
     fprintf(out, " * edge_index %d: for sample at index %d and length-%d-1\n", n-1, n-1, n);
     fprintf(out, " * \n");
-    fprintf(out, " * Leading edge (i < %d):  convolve with data[0..%d] in REVERSE\n", n, window_size-1);
+    fprintf(out, " * Leading edge (i < %d):  convolve with data[0..%d] in REVERSE%s\n", n, window_size-1,
+            (d & 1) ? "," : "");
+    if (d & 1) {
+        /* Reversing the data flips the sign of odd derivatives */
+        fprintf(out, " *                         then NEGATE the sum (odd derivative)\n");
+    }
     fprintf(out, " * Trailing edge (i >= length-%d): convolve with data[length-%d..length-1] FORWARD\n", n, window_size);
     fprintf(out, " */\n");
     fprintf(out, "static const float %s_EDGE_WEIGHTS[%d][%d] = {\n", prefix_upper, n, window_size);
@@ -253,7 +258,7 @@ static int generate_header(FILE *out, const SavgolFilter *filter, const ExportOp
     fprintf(out, "        for (k = 0; k < ws; k++) {\n");
     fprintf(out, "            sum += %s_EDGE_WEIGHTS[i][k] * input[ws - 1 - k];\n", prefix_upper);
     fprintf(out, "        }\n");
-    fprintf(out, "        output[i] = sum;\n");
+    fprintf(out, "        output[i] = %ssum;\n", (d & 1) ? "-" : "");
     fprintf(out, "    }\n");
     fprintf(out, "    \n");
     fprintf(out, "    /* Center region */\n");

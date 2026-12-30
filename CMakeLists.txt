@@ -56,8 +56,8 @@ else()
     add_subdirectory(src)
 endif()
 
+# Enable testing (must come before the directories that call add_test)
+enable_testing()
+
 # Always include tests (they should work with either implementation)
 add_subdirectory(test/iterative)
-
-# Enable testing
-enable_testing()
