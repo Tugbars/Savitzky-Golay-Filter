@@ -211,16 +211,47 @@ static void test_derivative(void)
         outputs[out_idx++] = tail[i];
     }
     
-    TEST("Derivative of y=2x equals 2 (center)");
-    int n = cfg.half_window;
-    int errors = 0;
-    for (int i = n; i < out_idx - n; i++) {
+    TEST("Derivative of y=2x equals 2 (with edges)");
+    int errors = (out_idx == N) ? 0 : 1;
+    for (int i = 0; i < out_idx; i++) {
         if (fabsf(outputs[i] - 2.0f) > 0.01f) errors++;
     }
     if (errors == 0) PASS();
     else { char buf[64]; snprintf(buf, 64, "%d errors", errors); FAIL(buf); }
     
     savgol_stream_destroy(stream);
+}
+
+static void test_flush_leading_derivative(void)
+{
+    /* y = x^2 around the first window: y' = 2x, y'' = 2 */
+    for (int d = 1; d <= 2; d++) {
+        SavgolConfig cfg = { .half_window = 5, .poly_order = 2,
+                             .derivative = (uint8_t)d, .time_step = 1.0f,
+                             .boundary = SAVGOL_BOUNDARY_POLYNOMIAL };
+        SavgolStream *stream = savgol_stream_create(&cfg);
+
+        for (int i = 0; i < 11; i++) {
+            bool valid;
+            savgol_stream_push(stream, (float)(i * i), &valid);
+        }
+
+        float lead[5] = { 0 };
+        int count = savgol_stream_flush_leading(stream, lead, 5);
+
+        char name[64];
+        snprintf(name, sizeof(name), "Flush leading: derivative %d of y=x^2", d);
+        TEST(name);
+        int errors = (count == 5) ? 0 : 1;
+        for (int i = 0; i < 5; i++) {
+            float expected = (d == 1) ? 2.0f * i : 2.0f;
+            if (!(fabsf(lead[i] - expected) < 0.01f)) errors++;
+        }
+        if (errors == 0) PASS();
+        else { char buf[64]; snprintf(buf, 64, "%d errors", errors); FAIL(buf); }
+
+        savgol_stream_destroy(stream);
+    }
 }
 
 static void test_reset(void)
@@ -322,6 +353,7 @@ int main(void)
     test_constant_signal();
     test_matches_batch();
     test_derivative();
+    test_flush_leading_derivative();
     
     printf("\nState Management:\n");
     test_reset();

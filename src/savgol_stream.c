@@ -57,6 +57,9 @@ static inline float convolve_edge_trailing(const SavgolStream *stream, int edge_
 
 /**
  * @brief Apply edge weights for leading edge (reversed traversal).
+ *
+ * Reversing the data flips the sign of odd derivatives, so the result
+ * is negated for them.
  */
 static inline float convolve_edge_leading(const SavgolStream *stream, int edge_index)
 {
@@ -70,7 +73,7 @@ static inline float convolve_edge_leading(const SavgolStream *stream, int edge_i
         sum += f->edge_weights[edge_index][i] * stream->buffer[buf_idx];
     }
     
-    return sum;
+    return (f->config.derivative & 1) ? -sum : sum;
 }
 
 /*============================================================================

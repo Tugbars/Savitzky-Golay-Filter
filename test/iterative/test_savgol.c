@@ -203,15 +203,72 @@ static void test_derivative_linear(void)
     
     savgol_apply(f, input, output, 50);
     
-    TEST("First derivative of y=3x equals 3");
+    TEST("First derivative of y=3x equals 3 (with edges)");
     int errors = 0;
-    for (int i = 10; i < 40; i++) {
+    for (int i = 0; i < 50; i++) {
         if (fabsf(output[i] - 3.0f) > 0.01f) errors++;
     }
     if (errors == 0) PASS();
     else { char buf[64]; snprintf(buf, 64, "%d errors", errors); FAIL(buf); }
     
     savgol_destroy(f);
+}
+
+/*
+ * A filter of order 3 reproduces a cubic and its derivatives exactly, so
+ * every sample can be compared with the analytic value, edges included.
+ */
+#define CUBIC_N  50
+#define CUBIC_DT 0.1f
+
+static float cubic(int i, int derivative)
+{
+    float x = (float)(i - 20) * CUBIC_DT;
+    switch (derivative) {
+        case 0:  return ((x - 2.0f) * x + 3.0f) * x + 1.0f;
+        case 1:  return (3.0f * x - 4.0f) * x + 3.0f;
+        case 2:  return 6.0f * x - 4.0f;
+        default: return 6.0f;
+    }
+}
+
+static void check_cubic(const float *output, int derivative)
+{
+    int errors = 0;
+    for (int i = 0; i < CUBIC_N; i++) {
+        if (!(fabsf(output[i] - cubic(i, derivative)) < 0.05f)) errors++;
+    }
+    if (errors == 0) PASS();
+    else { char buf[64]; snprintf(buf, 64, "%d errors", errors); FAIL(buf); }
+}
+
+static void test_cubic_all_samples(void)
+{
+    float input[CUBIC_N];
+    for (int i = 0; i < CUBIC_N; i++) input[i] = cubic(i, 0);
+
+    for (int d = 0; d <= 3; d++) {
+        SavgolConfig cfg = { .half_window = 5, .poly_order = 3,
+                             .derivative = (uint8_t)d, .time_step = CUBIC_DT,
+                             .boundary = SAVGOL_BOUNDARY_POLYNOMIAL };
+        SavgolFilter *f = savgol_create(&cfg);
+        float output[CUBIC_N] = { 0 };
+        char name[64];
+
+        savgol_apply(f, input, output, CUBIC_N);
+        snprintf(name, sizeof(name), "Cubic, derivative %d: all samples", d);
+        TEST(name);
+        check_cubic(output, d);
+
+        memset(output, 0, sizeof(output));
+        savgol_apply_strided(f, input, sizeof(float), 0,
+                             output, sizeof(float), 0, CUBIC_N);
+        snprintf(name, sizeof(name), "Cubic, derivative %d: all samples, strided", d);
+        TEST(name);
+        check_cubic(output, d);
+
+        savgol_destroy(f);
+    }
 }
 
 static void test_inplace(void)
@@ -468,6 +525,7 @@ int main(void)
     test_apply_constant();
     test_apply_linear();
     test_derivative_linear();
+    test_cubic_all_samples();
     test_inplace();
     
     printf("\nStrided Access:\n");

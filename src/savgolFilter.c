@@ -384,7 +384,9 @@ static void compute_center_weights(uint8_t half_window, uint8_t poly_order,
  * This produces asymmetric weights that emphasize available data.
  * 
  * Leading and trailing edges use the same weights but apply them
- * to data in opposite directions.
+ * to data in opposite directions. Mirroring the data also mirrors the
+ * x axis, so for odd derivatives the leading edge result has to be
+ * negated: d/dx f(-x) = -f'(-x). See leading_edge_scale().
  * 
  * @param half_window   Half-window size n.
  * @param poly_order    Polynomial order m.
@@ -580,10 +582,26 @@ static inline float convolve_ilp(const float *weights, const float *data, int wi
 }
 
 /**
+ * @brief Output scale for the leading edge.
+ *
+ * The leading edge reuses the trailing edge weights on mirrored data.
+ * This flips the sign of all odd derivatives, which is undone here.
+ *
+ * @param filter   Filter handle.
+ * @param dt_inv   Output scale of the other regions (1 / dt^d).
+ * @return dt_inv for even derivatives, -dt_inv for odd ones.
+ */
+static inline float leading_edge_scale(const SavgolFilter *filter, float dt_inv)
+{
+    return (filter->config.derivative & 1) ? -dt_inv : dt_inv;
+}
+
+/**
  * @brief ILP-optimized convolution with reversed data traversal.
  * 
  * Used for leading edge: weights are applied in forward order,
- * but data is traversed backward.
+ * but data is traversed backward. The caller scales the result with
+ * leading_edge_scale().
  * 
  * @param weights       Weight array of size window_size.
  * @param data_end      Pointer to LAST element of window in input array.
@@ -770,10 +788,11 @@ int savgol_apply(const SavgolFilter *filter,
         /*--- POLYNOMIAL mode: use precomputed asymmetric edge weights ---*/
         
         /* Leading edge */
+        const float lead_scale = leading_edge_scale(filter, dt_inv);
         for (int i = 0; i < n; i++) {
             float sum = convolve_ilp_reverse(filter->edge_weights[i], 
                                               &input[window_size - 1], window_size);
-            output[i] = sum * dt_inv;
+            output[i] = sum * lead_scale;
         }
         
         /* Trailing edge */
@@ -909,13 +928,14 @@ int savgol_apply_strided(const SavgolFilter *filter,
     }
     
     /*--- Leading edge ---*/
+    const float lead_scale = leading_edge_scale(filter, dt_inv);
     for (int i = 0; i < n; i++) {
         for (int k = 0; k < window_size; k++) {
             window_data[k] = IN(k);
         }
         float sum = convolve_ilp_reverse(filter->edge_weights[i],
                                           &window_data[window_size - 1], window_size);
-        OUT(i) = sum * dt_inv;
+        OUT(i) = sum * lead_scale;
     }
     
     /*--- Trailing edge ---*/
